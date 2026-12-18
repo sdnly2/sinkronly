@@ -1,0 +1,1614 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sinkronisasi Data Murid</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- ==================== BANNER PEMULIHAN PASCA LOADING TIMEOUT ==================== -->
+  <div id="reload-recovery-banner" class="recovery-banner hidden">
+    <div class="recovery-banner-inner">
+      <div class="recovery-banner-text">
+        <strong>⚠️ Koneksi Melambat / Proses Dihentikan Sementara:</strong>
+        <span id="reload-recovery-msg">Proses sebelumnya berjalan terlalu lama (kemungkinan gangguan jaringan internet atau server Google sedang sibuk). Silakan cek kembali data terbaru untuk memastikan apakah perubahan terakhir Anda sudah masuk atau belum.</span>
+      </div>
+      <div class="btn-group wrap">
+        <button type="button" class="btn btn-sm btn-primary" onclick="retryAfterSoftRecovery()">↻ Cek Data Terbaru</button>
+        <button type="button" class="btn btn-sm btn-outline" onclick="dismissRecoveryBanner()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== GLOBAL LOADING OVERLAY + SOFT RECOVERY TIMEOUT ==================== -->
+  <div id="global-loader" class="loader-overlay hidden">
+    <div class="loader-card">
+      <div class="spinner"></div>
+      <div id="loader-title" class="loader-title">Memproses Data...</div>
+      <div id="loader-sub" class="loader-sub">Mohon tunggu sebentar, jangan tutup halaman ini.</div>
+      <div id="loader-elapsed" class="loader-elapsed">Waktu proses: 0 detik</div>
+
+      <div id="loader-slow-box" class="loader-slow-box hidden">
+        <div class="loader-slow-msg" id="loader-slow-msg">
+          Loading terlalu lama (kemungkinan gangguan internet atau server Google sedang lambat). Sistem akan memulihkan layar otomatis tanpa menyebabkan halaman putih blank.
+        </div>
+        <button type="button" class="btn btn-warning btn-sm btn-block mt-6" onclick="triggerSoftTimeoutRecovery(true)">↻ Hentikan Loading &amp; Cek Data Terbaru</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- ==================== 1. HALAMAN LOGIN ADMIN ==================== -->
+  <section id="view-login" class="view-screen hidden">
+    <div class="login-wrapper">
+      <div class="login-card">
+        <div id="login-brand-area" class="brand-header brand-center">
+          <img id="login-logo-img" class="app-logo hidden" alt="Logo Sekolah">
+          <div class="brand-text">
+            <h1 id="login-school-name">Sistem Sinkronisasi Data Murid</h1>
+            <p class="subtitle">Verifikasi Akte Kelahiran, KK, Dapodik, NISN, Bio Rapor &amp; Berkas Kustom</p>
+          </div>
+        </div>
+
+        <form id="form-login" onsubmit="handleLoginSubmit(event)" autocomplete="off">
+          <div class="form-group">
+            <label for="login-password">Kata Sandi Admin / Guru</label>
+            <div class="password-input-wrap">
+              <input type="password" id="login-password" placeholder="Masukkan kata sandi lalu tekan Enter..." required autocomplete="current-password">
+              <button type="button" class="btn-emoji-eye" id="btn-toggle-login-pass" onclick="togglePasswordVisibility('login-password', 'btn-toggle-login-pass')" title="Tampilkan / Sembunyikan Password">🙈</button>
+            </div>
+            <small class="hint-text">Tekan tombol <strong>Enter</strong> di keyboard untuk langsung masuk.</small>
+          </div>
+
+          <div id="login-error-box" class="alert alert-danger hidden"></div>
+
+          <button type="submit" class="btn btn-primary btn-block btn-lg">Masuk ke Aplikasi</button>
+        </form>
+
+        <div class="login-footer-actions">
+          <button type="button" class="btn-link" onclick="openChangePasswordModal()">🔐 Ubah Password (via Token Email)</button>
+          <span class="divider-dot">•</span>
+          <button type="button" class="btn-link" onclick="switchToParentView()">👨‍👩‍👧 Buka Laman Orang Tua</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 2. LAMAN KHUSUS ORANG TUA (DINAMIS MENGIKUTI KATEGORI KELAS) ==================== -->
+  <section id="view-parent" class="view-screen hidden">
+    <header class="topbar parent-topbar">
+      <div class="topbar-inner">
+        <div id="parent-brand-area" class="brand-header brand-left">
+          <img id="parent-logo-img" class="app-logo hidden" alt="Logo Sekolah">
+          <div class="brand-text">
+            <div id="parent-school-name" class="topbar-title">Sistem Sinkronisasi Data Murid</div>
+            <div class="topbar-sub">Portal Informasi Kesesuaian Data Orang Tua</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" id="btn-parent-to-admin" class="btn btn-outline btn-sm hidden" onclick="switchToAdminLogin()">Login Guru</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-container">
+      <!-- Parent Step 1: Pilih Angkatan -->
+      <div id="parent-step-angkatan" class="step-panel">
+        <div class="panel-header-center">
+          <h2>Cek Status Sinkronisasi Data Putra/Putri Anda</h2>
+          <p>Silakan pilih <strong>Tahun Angkatan</strong> terlebih dahulu untuk melihat status kesesuaian dokumen.</p>
+        </div>
+        <div id="parent-angkatan-grid" class="card-select-grid"></div>
+      </div>
+
+      <!-- Parent Step 2: Pilih Kelas -->
+      <div id="parent-step-kelas" class="step-panel hidden">
+        <div class="step-nav-bar">
+          <button type="button" class="btn btn-outline btn-sm" onclick="parentBackToAngkatan()">← Kembali Pilih Angkatan</button>
+          <span class="badge badge-info">Angkatan: <strong id="parent-selected-angkatan-label">-</strong></span>
+        </div>
+        <div class="panel-header-center">
+          <h2>Pilih Kelas</h2>
+          <p>Pilih kelas putra/putri Anda pada Angkatan <strong id="parent-selected-angkatan-title">-</strong>.</p>
+        </div>
+        <div id="parent-kelas-grid" class="card-select-grid"></div>
+      </div>
+
+      <!-- Parent Step 3: Pilih Kategori Perbandingan (Dinamis Sesuai Pengaturan Kelas) -->
+      <div id="parent-step-category" class="step-panel hidden">
+        <div class="step-nav-bar">
+          <div class="nav-left-group">
+            <button type="button" class="btn btn-outline btn-sm" onclick="parentBackToKelas()">← Kembali Pilih Kelas</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="parentBackToAngkatan()">Ganti Angkatan</button>
+          </div>
+          <span class="badge badge-info">Kelas <strong id="parent-cat-kelas-label">-</strong> • Angkatan <strong id="parent-cat-angkatan-label">-</strong></span>
+        </div>
+
+        <div class="panel-header-center">
+          <h2>Pilih Kategori Perbandingan Data</h2>
+          <p>Pilih perbandingan dokumen yang ingin Anda periksa agar tampilan tabel tetap fokus dan rapi.</p>
+        </div>
+
+        <div id="parent-category-grid" class="parent-category-grid"></div>
+      </div>
+
+      <!-- Parent Step 4: Tabel Status Orang Tua (Fokus 1 Kategori Pilihan — Rapi & Privasi Tinggi) -->
+      <div id="parent-step-recap" class="step-panel hidden">
+        <div class="step-nav-bar">
+          <div class="nav-left-group">
+            <button type="button" class="btn btn-outline btn-sm" onclick="parentBackToCategory()">← Ganti Kategori Perbandingan</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="parentBackToKelas()">Ganti Kelas</button>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="loadParentRecap(true)">↻ Muat Ulang</button>
+        </div>
+
+        <div class="card">
+          <div class="card-header-flex">
+            <div>
+              <h2 class="card-title"><span id="parent-recap-category-title">-</span> — Kelas <span id="parent-recap-kelas-label">-</span></h2>
+              <p class="card-subtitle">Angkatan <span id="parent-recap-angkatan-label">-</span> • Pembaruan: <span id="parent-recap-time">-</span></p>
+            </div>
+            <div class="parent-recap-tools">
+              <select id="parent-category-switcher" class="parent-cat-select" onchange="selectParentCategory(this.value, true)" title="Pindah cepat kategori perbandingan"></select>
+              <div class="search-box">
+                <input type="text" id="parent-search-input" placeholder="Cari nama lengkap anak..." oninput="renderParentTable()">
+              </div>
+            </div>
+          </div>
+
+          <div class="legend-bar">
+            <span class="legend-item"><span class="dot dot-green"></span> Valid / Sesuai</span>
+            <span class="legend-item"><span class="dot dot-red"></span> Tidak Sesuai (Perlu Perhatian)</span>
+            <span class="legend-item"><span class="dot dot-blue"></span> Valid (Data Sudah Diperbaiki)</span>
+            <span class="legend-item"><span class="dot dot-gray"></span> Berkas Belum Lengkap</span>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table parent-clean-table">
+              <thead>
+                <tr>
+                  <th style="width: 52px;">No</th>
+                  <th>Nama Lengkap Murid</th>
+                  <th id="parent-status-col-header">Status Perbandingan</th>
+                  <th>Keterangan / Catatan</th>
+                </tr>
+              </thead>
+              <tbody id="parent-recap-tbody">
+                <tr><td colspan="4" class="empty-cell">Memuat data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ==================== 3. DASHBOARD ADMIN / GURU ==================== -->
+  <section id="view-admin" class="view-screen hidden">
+    <header class="topbar admin-topbar">
+      <div class="topbar-inner">
+        <div id="admin-brand-area" class="brand-header brand-left">
+          <img id="admin-logo-img" class="app-logo hidden" alt="Logo Sekolah">
+          <div class="brand-text">
+            <div id="admin-school-name" class="topbar-title">Sistem Sinkronisasi Data Murid</div>
+            <div class="topbar-sub">Panel Administrasi Verifikasi Dokumen (Universal &amp; Per Kelas)</div>
+          </div>
+        </div>
+
+        <!-- Menu Universal (Berlaku untuk Seluruh Sekolah) -->
+        <div class="topbar-actions">
+          <div id="autosync-pill" class="autosync-pill hidden" title="Auto-refresh otomatis setiap 30 detik (jeda saat mengetik/modal terbuka)">
+            <span class="sync-dot"></span>
+            <span id="autosync-text">Sinkron 30d</span>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="copyParentLink()" title="Salin tautan khusus Orang Tua (Domain GitHub)">🔗 Link Ortu</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openSpreadsheetDb()" title="Buka Spreadsheet Database">📊 Spreadsheet</button>
+          <button type="button" class="btn btn-teal-outline btn-sm" onclick="downloadExcelBackup('ALL')" title="Unduh seluruh database Spreadsheet sebagai file Microsoft Excel (.xlsx)">📥 Backup Excel (Semua)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openLogoSettingsModal()" title="Pengaturan Universal: Logo & Nama Sekolah">⚙️ Logo</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openChangePasswordModal()" title="Ubah Password Admin">🔐</button>
+          <button type="button" class="btn btn-danger-outline btn-sm" onclick="handleLogout()">Keluar</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-container">
+      <!-- Admin Step 1: Pilih Angkatan -->
+      <div id="admin-step-angkatan" class="step-panel">
+        <div class="panel-header-flex">
+          <div>
+            <h2>Pilih Tahun Angkatan</h2>
+            <p>Klik kartu angkatan untuk membuka daftar kelas, atau gunakan tombol <strong>Edit / Hapus</strong> pada masing-masing kartu.</p>
+          </div>
+          <div class="btn-group wrap">
+            <button type="button" class="btn btn-outline" onclick="openImportModal()">📥 Import Template Sheets</button>
+            <button type="button" class="btn btn-primary" onclick="openAddAngkatanModal()">+ Tambah Angkatan</button>
+          </div>
+        </div>
+        <div id="admin-angkatan-grid" class="card-select-grid"></div>
+      </div>
+
+      <!-- Admin Step 2: Pilih Kelas -->
+      <div id="admin-step-kelas" class="step-panel hidden">
+        <div class="step-nav-bar">
+          <button type="button" class="btn btn-outline btn-sm" onclick="adminGoToAngkatan()">← Kembali ke Angkatan</button>
+          <span class="badge badge-info">Angkatan Aktif: <strong id="admin-selected-angkatan-label">-</strong></span>
+        </div>
+        <div class="panel-header-flex">
+          <div>
+            <h2>Pilih Kelas — Angkatan <span id="admin-selected-angkatan-title">-</span></h2>
+            <p>Setiap kelas memiliki pengaturan kategori perbandingan, berkas kustom, dan filter independen tanpa mengganggu kelas lain.</p>
+          </div>
+          <div class="btn-group wrap">
+            <button type="button" class="btn btn-outline" onclick="openImportModal()">📥 Import Template Sheets</button>
+            <button type="button" class="btn btn-primary" onclick="openAddKelasModal()">+ Tambah Kelas</button>
+          </div>
+        </div>
+        <div id="admin-kelas-grid" class="card-select-grid"></div>
+      </div>
+
+      <!-- Admin Step 3: Rekap Kelas Lengkap (Terisolasi Per Kelas) -->
+      <div id="admin-step-rekap" class="step-panel hidden">
+        <div class="step-nav-bar">
+          <div class="nav-left-group">
+            <button type="button" class="btn btn-outline btn-sm" onclick="adminGoToKelas()">← Kembali Pilih Kelas</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="adminGoToAngkatan()">Ganti Angkatan</button>
+          </div>
+          <div class="nav-right-group">
+            <span class="sync-timestamp" id="last-sync-label">Terakhir sinkron: -</span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="manualRefreshRecap()">↻ Muat Ulang</button>
+          </div>
+        </div>
+
+        <!-- Ringkasan Statistik Dinamis -->
+        <div class="stats-dashboard-wrap">
+          <div class="stats-total-bar">
+            <div class="stats-total-info">
+              <span class="stats-total-icon">👥</span>
+              <div>
+                <div class="stats-total-label">Total Murid di Kelas <strong id="stat-kelas-badge">-</strong></div>
+                <div class="stats-total-sub" id="stat-class-meta-sub">Ringkasan status perbandingan dokumen khusus kelas ini</div>
+              </div>
+            </div>
+            <div class="stats-total-right">
+              <span class="badge badge-locked" id="stat-locked-badge" title="Jumlah murid yang sudah valid semua & dikunci">🔒 0 Terkunci</span>
+              <div class="stats-total-number" id="stat-total">0</div>
+            </div>
+          </div>
+
+          <div id="stats-categories-grid" class="stats-categories-grid"></div>
+        </div>
+
+        <!-- Panel Rekap Utama -->
+        <div class="card">
+          <div class="card-header-flex">
+            <div>
+              <h2 class="card-title">Rekap Sinkronisasi — Kelas <span id="rekap-kelas-title">-</span></h2>
+              <p class="card-subtitle">Angkatan <span id="rekap-angkatan-title">-</span> • Pengaturan &amp; aksi di bawah ini khusus berlaku untuk kelas ini saja</p>
+            </div>
+            <div class="btn-group wrap">
+              <button type="button" class="btn btn-primary" onclick="openStudentFormModal(null)">+ Tambah Murid</button>
+              <button type="button" class="btn btn-lock-outline" onclick="handleLockAllValidInClass()" title="Kunci sekaligus semua murid yang seluruh kategorinya sudah Valid (Hijau, Kuning, atau Biru)">🔒 Kunci Semua Valid</button>
+              <button type="button" class="btn btn-outline" onclick="openClassSettingsModal()" title="Atur kolom bandingkan, tambah kategori perbandingan, atau tambah jenis berkas baru khusus untuk kelas ini">🎛️ Pengaturan Kelas &amp; Kategori</button>
+              <button type="button" class="btn btn-teal-outline" onclick="resyncAllClassStudents()" title="Cek ulang seluruh murid di kelas ini saja">🔄 Sinkron Ulang Kelas</button>
+              <button type="button" class="btn btn-outline" onclick="downloadExcelBackup('CLASS')" title="Unduh file Microsoft Excel (.xlsx) khusus data kelas ini saja">📥 Excel Kelas Ini</button>
+              <button type="button" class="btn btn-outline" onclick="openImportModal()">📥 Import</button>
+              <button type="button" class="btn btn-outline" onclick="printClassReport()">🖨️ Cetak</button>
+            </div>
+          </div>
+
+          <!-- Sistem Filter Rapi & Terfokus (v8) -->
+          <div class="filter-panel-v8">
+            <div class="filter-field filter-field-search">
+              <label for="filter-search">Cari Nama Murid / Keterangan</label>
+              <input type="text" id="filter-search" placeholder="🔍 Ketik nama murid atau catatan..." oninput="renderAdminRecapTable()">
+            </div>
+
+            <div class="filter-field">
+              <label for="filter-category">Kategori Perbandingan</label>
+              <select id="filter-category" onchange="onFilterCategoryChange()"></select>
+            </div>
+
+            <div class="filter-field">
+              <label for="filter-status">Filter Status</label>
+              <select id="filter-status" onchange="renderAdminRecapTable()">
+                <option value="">Semua Status</option>
+                <option value="VALID">Hijau — Valid Penuh</option>
+                <option value="VALID_CATATAN">Kuning — Valid dgn Catatan</option>
+                <option value="TIDAK_SESUAI">Merah — Belum Sesuai</option>
+                <option value="VALID_DIPERBAIKI">Biru Muda — Valid Diperbaiki</option>
+                <option value="BELUM_LENGKAP">Abu — Belum Lengkap</option>
+                <option value="ALL_VALID">Semua Valid (Hijau / Kuning / Biru)</option>
+                <option value="LOCKED">🔒 Hanya yang Terkunci</option>
+                <option value="UNLOCKED">🔓 Hanya yang Belum Terkunci</option>
+              </select>
+            </div>
+
+            <div class="filter-field">
+              <label for="filter-completeness">Kelengkapan Berkas</label>
+              <select id="filter-completeness" onchange="renderAdminRecapTable()">
+                <option value="">Semua Kelengkapan</option>
+                <option value="COMPLETE">Lengkap Semua Berkas</option>
+                <option value="INCOMPLETE">Masih Ada Berkas Kosong</option>
+              </select>
+            </div>
+
+            <div class="filter-field filter-field-reset">
+              <label>&nbsp;</label>
+              <button type="button" class="btn btn-outline btn-block" onclick="resetRecapFilters()">↺ Reset</button>
+            </div>
+          </div>
+
+          <!-- Info Filter Aktif -->
+          <div id="filter-active-info" class="filter-active-strip hidden"></div>
+
+          <!-- Legenda 4 Warna + Kunci -->
+          <div class="legend-bar">
+            <span class="legend-item"><span class="dot dot-green"></span> Valid / Sinkron</span>
+            <span class="legend-item"><span class="dot dot-yellow"></span> Valid dgn Catatan</span>
+            <span class="legend-item"><span class="dot dot-red"></span> Belum Sesuai</span>
+            <span class="legend-item"><span class="dot dot-blue"></span> Valid (Diperbaiki)</span>
+            <span class="legend-item">🔒 Terkunci (klik Buka Kunci untuk mengedit)</span>
+          </div>
+
+          <!-- Tabel Rekap Dinamis -->
+          <div class="table-responsive">
+            <table class="data-table" id="admin-recap-table">
+              <thead id="admin-recap-thead">
+                <tr>
+                  <th style="width: 44px;">No</th>
+                  <th>Nama Lengkap Murid</th>
+                  <th>Status</th>
+                  <th>Berkas Terisi</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="admin-recap-tbody">
+                <tr><td colspan="5" class="empty-cell">Belum ada data murid di kelas ini.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ==================== MODAL 1: INPUT / EDIT DATA MURID (5 TAB BAWAAN + BERKAS KUSTOM) ==================== -->
+  <div id="modal-student-form" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header">
+        <div>
+          <h3 id="student-form-title">Input Data Murid Baru</h3>
+          <p class="modal-sub">Angkatan <strong id="form-meta-angkatan">-</strong> • Kelas <strong id="form-meta-kelas">-</strong></p>
+        </div>
+        <button type="button" class="btn-close" onclick="closeModal('modal-student-form')">✕</button>
+      </div>
+
+      <div id="student-form-tabs-bar" class="doc-tabs-bar">
+        <button type="button" class="doc-tab active" data-tab="akte" onclick="switchFormTab('akte')">
+          <span class="tab-num">1</span> <span>Akte Kelahiran</span> <span id="tab-badge-akte" class="tab-dot"></span>
+        </button>
+        <button type="button" class="doc-tab" data-tab="kk" onclick="switchFormTab('kk')">
+          <span class="tab-num">2</span> <span>Kartu Keluarga (KK)</span> <span id="tab-badge-kk" class="tab-dot"></span>
+        </button>
+        <button type="button" class="doc-tab" data-tab="dapodik" onclick="switchFormTab('dapodik')">
+          <span class="tab-num">3</span> <span>Dapodik</span> <span id="tab-badge-dapodik" class="tab-dot"></span>
+        </button>
+        <button type="button" class="doc-tab" data-tab="nisn" onclick="switchFormTab('nisn')">
+          <span class="tab-num">4</span> <span>Data NISN</span> <span id="tab-badge-nisn" class="tab-dot"></span>
+        </button>
+        <button type="button" class="doc-tab" data-tab="bio" onclick="switchFormTab('bio')">
+          <span class="tab-num">5</span> <span>Bio Rapor</span> <span id="tab-badge-bio" class="tab-dot"></span>
+        </button>
+        <div id="student-form-custom-tabs" class="custom-tabs-inline"></div>
+      </div>
+
+      <div id="student-form-body" class="modal-body">
+        <input type="hidden" id="edit-student-id">
+
+        <!-- ========== TAB 1: FORM AKTE KELAHIRAN ========== -->
+        <div id="form-tab-akte" class="form-tab-pane">
+          <div class="info-banner info-teal">
+            <strong>Versi 1 — Berdasarkan Akte Kelahiran:</strong> Jika ada data yang memang tidak tercantum di Akte (misal Nama Ayah), isi dengan tanda strip <code>-</code> agar dianggap <strong>Valid dengan Catatan (Kuning)</strong>.
+          </div>
+
+          <div class="skip-doc-box">
+            <label class="checkbox-label">
+              <input type="checkbox" id="akte_skip_cb" onchange="toggleSkipDoc('akte')">
+              <span><strong>Lewati Akte Kelahiran untuk sementara</strong> (pilih alasan agar bisa dilengkapi kemudian)</span>
+            </label>
+            <div id="akte_skip_reasons" class="skip-reason-group hidden">
+              <div class="skip-reason-title">Pilih salah satu alasan Akte Kelahiran dilewati *:</div>
+              <div class="radio-inline-group">
+                <label class="radio-pill"><input type="radio" name="akte_skip_reason" value="Belum ada Akte Kelahiran"> Belum ada Akte Kelahiran</label>
+                <label class="radio-pill"><input type="radio" name="akte_skip_reason" value="Baru ada Surat Keterangan Lahir"> Baru ada Surat Keterangan Lahir</label>
+                <label class="radio-pill"><input type="radio" name="akte_skip_reason" value="Belum mengumpulkan Akte Kelahiran"> Belum mengumpulkan Akte Kelahiran</label>
+              </div>
+            </div>
+          </div>
+
+          <div id="akte_fields_wrap">
+            <div class="form-grid-2">
+              <div class="form-group span-2">
+                <label for="akte_Nama_Lengkap">Nama Lengkap Anak (Otomatis HURUF KAPITAL) *</label>
+                <input type="text" id="akte_Nama_Lengkap" class="input-uppercase" placeholder="Contoh: MUHAMMAD RAFI'I PUTRA" oninput="forceUppercase(this); updateFormTabDots();">
+              </div>
+
+              <div class="form-group">
+                <label for="akte_Jenis_Kelamin">Jenis Kelamin *</label>
+                <select id="akte_Jenis_Kelamin">
+                  <option value="">-- Pilih Jenis Kelamin --</option>
+                  <option value="Laki-laki">Laki-laki</option>
+                  <option value="Perempuan">Perempuan</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label>Tanggal Lahir (Wajib DD/MM/YYYY) * <span id="akte_Tanggal_Lahir_badge" class="date-format-badge">Belum dipilih</span></label>
+                <input type="hidden" id="akte_Tanggal_Lahir">
+                <div class="date-triple-grid">
+                  <select id="akte_tgl_day" class="date-sel-day" onchange="syncTripleDate('akte')"></select>
+                  <select id="akte_tgl_month" class="date-sel-month" onchange="syncTripleDate('akte')"></select>
+                  <select id="akte_tgl_year" class="date-sel-year" onchange="syncTripleDate('akte')"></select>
+                </div>
+              </div>
+
+              <div class="form-group span-2">
+                <label for="akte_Tempat_Lahir">Tempat Lahir (Otomatis HURUF KAPITAL) *</label>
+                <input type="text" id="akte_Tempat_Lahir" class="input-uppercase" placeholder="Contoh: BOGOR atau KOTA BOGOR" oninput="forceUppercase(this)">
+                <div class="field-warning">⚠️ Cek apakah di berkas tertulis kata <strong>"KOTA"</strong> atau tidak (<code>KOTA BOGOR</code> &amp; <code>BOGOR</code> berbeda).</div>
+              </div>
+
+              <div class="form-group">
+                <label for="akte_Nama_Ayah">Nama Lengkap Ayah (HURUF KAPITAL) *</label>
+                <input type="text" id="akte_Nama_Ayah" class="input-uppercase" placeholder="Ketik '-' jika tidak tercantum di Akte" oninput="forceUppercase(this)">
+              </div>
+
+              <div class="form-group">
+                <label for="akte_Nama_Ibu">Nama Lengkap Ibu (HURUF KAPITAL) *</label>
+                <input type="text" id="akte_Nama_Ibu" class="input-uppercase" placeholder="Ketik '-' jika tidak tercantum di Akte" oninput="forceUppercase(this)">
+              </div>
+
+              <div class="form-group span-2">
+                <label for="akte_Catatan_Akte">Catatan Khusus Akte (Opsional)</label>
+                <input type="text" id="akte_Catatan_Akte" placeholder="Misal: Nama Ayah tidak tercantum di Akte Kelahiran">
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-nav-footer">
+            <span></span>
+            <button type="button" class="btn btn-outline" onclick="switchFormTab('kk')">Lanjut ke Kartu Keluarga →</button>
+          </div>
+        </div>
+
+        <!-- ========== TAB 2: FORM KARTU KELUARGA (KK) ========== -->
+        <div id="form-tab-kk" class="form-tab-pane hidden">
+          <div class="info-banner info-blue flex-between">
+            <div><strong>Versi 2 — Berdasarkan Kartu Keluarga (KK):</strong> Isi sesuai berkas fisik KK terbaru.</div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="copyAkteToKK()">📋 Salin Data Inti dari Akte</button>
+          </div>
+
+          <div class="skip-doc-box">
+            <label class="checkbox-label">
+              <input type="checkbox" id="kk_skip_cb" onchange="toggleSkipDoc('kk')">
+              <span><strong>Lewati Kartu Keluarga (KK) untuk sementara</strong></span>
+            </label>
+            <div id="kk_skip_reasons" class="skip-reason-group hidden">
+              <div class="skip-reason-title">Pilih salah satu alasan Kartu Keluarga dilewati *:</div>
+              <div class="radio-inline-group">
+                <label class="radio-pill"><input type="radio" name="kk_skip_reason" value="Memang belum ada Kartu Keluarga"> Memang belum ada Kartu Keluarga</label>
+                <label class="radio-pill"><input type="radio" name="kk_skip_reason" value="Belum mengumpulkan Kartu Keluarga"> Belum mengumpulkan Kartu Keluarga</label>
+              </div>
+            </div>
+          </div>
+
+          <div id="kk_fields_wrap">
+            <div class="section-divider">Data Pribadi Murid (KK)</div>
+            <div class="form-grid-2">
+              <div class="form-group span-2">
+                <label for="kk_Nama_Lengkap">Nama Lengkap Anak (Otomatis HURUF KAPITAL) *</label>
+                <input type="text" id="kk_Nama_Lengkap" class="input-uppercase" oninput="forceUppercase(this); updateFormTabDots();">
+              </div>
+
+              <div class="form-group">
+                <label for="kk_NIK">NIK Anak (Angka Saja, 0 di depan terjaga) *</label>
+                <input type="text" id="kk_NIK" inputmode="numeric" maxlength="20" placeholder="16 digit angka NIK" oninput="enforceNumericOnly(this, 'warn_kk_NIK', 16, 'NIK')">
+                <div id="warn_kk_NIK" class="soft-warning hidden"></div>
+              </div>
+
+              <div class="form-group">
+                <label for="kk_Jenis_Kelamin">Jenis Kelamin *</label>
+                <select id="kk_Jenis_Kelamin">
+                  <option value="">-- Pilih Jenis Kelamin --</option>
+                  <option value="Laki-laki">Laki-laki</option>
+                  <option value="Perempuan">Perempuan</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="kk_Tempat_Lahir">Tempat Lahir (Otomatis HURUF KAPITAL) *</label>
+                <input type="text" id="kk_Tempat_Lahir" class="input-uppercase" placeholder="Contoh: KOTA BOGOR atau BOGOR" oninput="forceUppercase(this)">
+                <div class="field-warning">⚠️ Perhatikan penulisan kata <strong>"KOTA"</strong> sesuai berkas KK!</div>
+              </div>
+
+              <div class="form-group">
+                <label>Tanggal Lahir (Wajib DD/MM/YYYY) * <span id="kk_Tanggal_Lahir_badge" class="date-format-badge">Belum dipilih</span></label>
+                <input type="hidden" id="kk_Tanggal_Lahir">
+                <div class="date-triple-grid">
+                  <select id="kk_tgl_day" class="date-sel-day" onchange="syncTripleDate('kk')"></select>
+                  <select id="kk_tgl_month" class="date-sel-month" onchange="syncTripleDate('kk')"></select>
+                  <select id="kk_tgl_year" class="date-sel-year" onchange="syncTripleDate('kk')"></select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="kk_Agama">Agama *</label>
+                <select id="kk_Agama" class="select-agama"></select>
+              </div>
+            </div>
+
+            <div class="section-divider">Alamat &amp; Wilayah (KK)</div>
+            <div class="form-grid-2">
+              <div class="form-group span-2">
+                <label for="kk_Alamat">Alamat Lengkap *</label>
+                <input type="text" id="kk_Alamat" placeholder="Sesuai penulisan pada KK">
+              </div>
+
+              <div class="form-group">
+                <label for="kk_RT">RT *</label>
+                <div class="input-with-add">
+                  <select id="kk_RT" class="select-rt"></select>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="openAddRtRwModal('RT')">+ RT</button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="kk_RW">RW *</label>
+                <div class="input-with-add">
+                  <select id="kk_RW" class="select-rw"></select>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="openAddRtRwModal('RW')">+ RW</button>
+                </div>
+              </div>
+
+              <div class="form-group span-2">
+                <label>Wilayah Domisili *</label>
+                <div class="radio-inline-group">
+                  <label class="radio-pill"><input type="radio" name="kk_Wilayah_Bogor" value="Bogor" checked onchange="toggleRegionMode('kk')"> Wilayah Kota Bogor (Pilihan Otomatis)</label>
+                  <label class="radio-pill"><input type="radio" name="kk_Wilayah_Bogor" value="Luar" onchange="toggleRegionMode('kk')"> Luar Kota Bogor (Ketik Manual)</label>
+                </div>
+              </div>
+
+              <div class="form-group" id="kk_bogor_kec_wrap">
+                <label for="kk_Kecamatan_select">Kecamatan (Kota Bogor — HURUF KAPITAL) *</label>
+                <select id="kk_Kecamatan_select" onchange="populateKelurahanBogor('kk')"></select>
+              </div>
+              <div class="form-group" id="kk_bogor_kel_wrap">
+                <label for="kk_Kelurahan_select">Kelurahan (Kota Bogor — HURUF KAPITAL) *</label>
+                <select id="kk_Kelurahan_select"></select>
+              </div>
+
+              <div class="form-group hidden" id="kk_luar_kec_wrap">
+                <label for="kk_Kecamatan_manual">Kecamatan (Otomatis HURUF KAPITAL) *</label>
+                <input type="text" id="kk_Kecamatan_manual" class="input-uppercase" oninput="forceUppercase(this)">
+              </div>
+              <div class="form-group hidden" id="kk_luar_kel_wrap">
+                <label for="kk_Kelurahan_manual">Kelurahan / Desa (Otomatis HURUF KAPITAL) *</label>
+                <input type="text" id="kk_Kelurahan_manual" class="input-uppercase" oninput="forceUppercase(this)">
+              </div>
+            </div>
+
+            <div class="section-divider">Data Ayah (KK) <span id="kk_ortu_opt_note_a" class="opt-inline-badge hidden">Tidak Wajib — Diasuh Wali</span></div>
+            <div class="form-grid-3">
+              <div class="form-group">
+                <label for="kk_Nama_Ayah">Nama Lengkap Ayah <span class="kk-ortu-req">*</span></label>
+                <input type="text" id="kk_Nama_Ayah" class="input-uppercase" oninput="forceUppercase(this)">
+              </div>
+              <div class="form-group">
+                <label for="kk_Pekerjaan_Ayah_select">Pekerjaan Ayah</label>
+                <select id="kk_Pekerjaan_Ayah_select" class="select-pekerjaan-ayah" onchange="toggleManualJob('kk_Pekerjaan_Ayah')"></select>
+                <input type="text" id="kk_Pekerjaan_Ayah_manual" class="mt-6 hidden" placeholder="Ketik pekerjaan manual..." oninput="forceTitleCase(this)">
+              </div>
+              <div class="form-group">
+                <label for="kk_NIK_Ayah">NIK Ayah (Angka Saja)</label>
+                <input type="text" id="kk_NIK_Ayah" inputmode="numeric" maxlength="20" oninput="enforceNumericOnly(this, 'warn_kk_NIK_Ayah', 16, 'NIK Ayah')">
+                <div id="warn_kk_NIK_Ayah" class="soft-warning hidden"></div>
+              </div>
+            </div>
+
+            <div class="section-divider">Data Ibu (KK) <span id="kk_ortu_opt_note_i" class="opt-inline-badge hidden">Tidak Wajib — Diasuh Wali</span></div>
+            <div class="form-grid-3">
+              <div class="form-group">
+                <label for="kk_Nama_Ibu">Nama Lengkap Ibu <span class="kk-ortu-req">*</span></label>
+                <input type="text" id="kk_Nama_Ibu" class="input-uppercase" oninput="forceUppercase(this)">
+              </div>
+              <div class="form-group">
+                <label for="kk_Pekerjaan_Ibu_select">Pekerjaan Ibu</label>
+                <select id="kk_Pekerjaan_Ibu_select" class="select-pekerjaan-ibu" onchange="toggleManualJob('kk_Pekerjaan_Ibu')"></select>
+                <input type="text" id="kk_Pekerjaan_Ibu_manual" class="mt-6 hidden" placeholder="Ketik pekerjaan manual..." oninput="forceTitleCase(this)">
+              </div>
+              <div class="form-group">
+                <label for="kk_NIK_Ibu">NIK Ibu (Angka Saja)</label>
+                <input type="text" id="kk_NIK_Ibu" inputmode="numeric" maxlength="20" oninput="enforceNumericOnly(this, 'warn_kk_NIK_Ibu', 16, 'NIK Ibu')">
+                <div id="warn_kk_NIK_Ibu" class="soft-warning hidden"></div>
+              </div>
+            </div>
+
+            <div class="wali-toggle-box">
+              <label class="checkbox-label">
+                <input type="checkbox" id="kk_has_wali" onchange="toggleWaliSection('kk')">
+                <span><strong>Diasuh oleh Wali Murid?</strong> (Jika dicentang, Data Ayah &amp; Ibu menjadi tidak wajib diisi)</span>
+              </label>
+              <div id="kk_wali_fields" class="hidden mt-12">
+                <div class="form-grid-3">
+                  <div class="form-group">
+                    <label for="kk_Nama_Wali">Nama Lengkap Wali *</label>
+                    <input type="text" id="kk_Nama_Wali" class="input-uppercase" oninput="forceUppercase(this)">
+                  </div>
+                  <div class="form-group">
+                    <label for="kk_Pekerjaan_Wali_select">Pekerjaan Wali</label>
+                    <select id="kk_Pekerjaan_Wali_select" class="select-pekerjaan-wali" onchange="toggleManualJob('kk_Pekerjaan_Wali')"></select>
+                    <input type="text" id="kk_Pekerjaan_Wali_manual" class="mt-6 hidden" placeholder="Ketik pekerjaan manual..." oninput="forceTitleCase(this)">
+                  </div>
+                  <div class="form-group">
+                    <label for="kk_NIK_Wali">NIK Wali (Angka Saja) *</label>
+                    <input type="text" id="kk_NIK_Wali" inputmode="numeric" maxlength="20" oninput="enforceNumericOnly(this, 'warn_kk_NIK_Wali', 16, 'NIK Wali')">
+                    <div id="warn_kk_NIK_Wali" class="soft-warning hidden"></div>
+                  </div>
+                </div>
+
+                <div class="wali-rule-selector">
+                  <div class="wali-rule-title">⚖️ Pilih Aturan Perbandingan Data (Karena Diasuh Wali):</div>
+                  <div class="radio-stack-group">
+                    <label class="radio-pill"><input type="radio" name="form_mode_wali" value="NORMAL" checked onchange="syncWaliModeRadios('NORMAL')"> <span><strong>Aturan Biasa:</strong> Tetap membandingkan Data Ayah &amp; Ibu.</span></label>
+                    <label class="radio-pill"><input type="radio" name="form_mode_wali" value="WALI" onchange="syncWaliModeRadios('WALI')"> <span><strong>Mode Perbandingan Wali:</strong> Dapodik &amp; KK beralih membandingkan Nama &amp; NIK Wali.</span></label>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-nav-footer">
+            <button type="button" class="btn btn-outline" onclick="switchFormTab('akte')">← Kembali ke Akte</button>
+            <button type="button" class="btn btn-outline" onclick="switchFormTab('dapodik')">Lanjut ke Dapodik →</button>
+          </div>
+        </div>
+
+        <!-- ========== TAB 3: FORM DAPODIK ========== -->
+        <div id="form-tab-dapodik" class="form-tab-pane hidden">
+          <div class="info-banner info-purple flex-between">
+            <div><strong>Versi 3 — Berdasarkan Dapodik:</strong> Memuat NIPD, NISN, serta seluruh biodata siswa &amp; orang tua/wali.</div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="copyKKToDapodik()">📋 Salin Data dari KK</button>
+          </div>
+
+          <div class="skip-doc-box">
+            <label class="checkbox-label">
+              <input type="checkbox" id="dap_skip_cb" onchange="toggleSkipDoc('dap')">
+              <span><strong>Lewati Dapodik untuk sementara</strong></span>
+            </label>
+            <div id="dap_skip_reasons" class="skip-reason-group hidden">
+              <div class="skip-reason-title">Pilih salah satu alasan Dapodik dilewati *:</div>
+              <div class="radio-inline-group">
+                <label class="radio-pill"><input type="radio" name="dap_skip_reason" value="Belum ada di Dapodik"> Belum ada di Dapodik</label>
+                <label class="radio-pill"><input type="radio" name="dap_skip_reason" value="Masih proses input di sistem Dapodik"> Masih proses input di sistem Dapodik</label>
+              </div>
+            </div>
+          </div>
+
+          <div id="dap_fields_wrap">
+            <div class="section-divider">Data Pribadi Murid (Dapodik)</div>
+            <div class="form-grid-2">
+              <div class="form-group span-2">
+                <label for="dap_Nama_Lengkap">Nama Lengkap Anak (Otomatis HURUF KAPITAL) *</label>
+                <input type="text" id="dap_Nama_Lengkap" class="input-uppercase" oninput="forceUppercase(this); updateFormTabDots();">
+              </div>
+
+              <div class="form-group">
+                <label for="dap_NIPD">NIPD (Angka Saja)</label>
+                <input type="text" id="dap_NIPD" inputmode="numeric" maxlength="20" oninput="enforceNumericOnly(this, null, 0, 'NIPD')">
+              </div>
+
+              <div class="form-group">
+                <label for="dap_NISN">NISN (10 digit, 0 di depan terjaga)</label>
+                <input type="text" id="dap_NISN" inputmode="numeric" maxlength="15" oninput="enforceNumericOnly(this, 'warn_dap_NISN', 10, 'NISN')">
+                <div id="warn_dap_NISN" class="soft-warning hidden"></div>
+              </div>
+
+              <div class="form-group">
+                <label for="dap_NIK">NIK Anak (16 digit) *</label>
+                <input type="text" id="dap_NIK" inputmode="numeric" maxlength="20" oninput="enforceNumericOnly(this, 'warn_dap_NIK', 16, 'NIK')">
+                <div id="warn_dap_NIK" class="soft-warning hidden"></div>
+              </div>
+
+              <div class="form-group">
+                <label for="dap_Jenis_Kelamin">Jenis Kelamin *</label>
+                <select id="dap_Jenis_Kelamin">
+                  <option value="">-- Pilih Jenis Kelamin --</option>
+                  <option value="Laki-laki">Laki-laki</option>
+                  <option value="Perempuan">Perempuan</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="dap_Tempat_Lahir">Tempat Lahir (Otomatis HURUF KAPITAL) *</label>
+                <input type="text" id="dap_Tempat_Lahir" class="input-uppercase" oninput="forceUppercase(this)">
+                <div class="field-warning">⚠️ Perhatikan penulisan kata <strong>"KOTA"</strong> sesuai Dapodik!</div>
+              </div>
+
+              <div class="form-group">
+                <label>Tanggal Lahir (Wajib DD/MM/YYYY) * <span id="dap_Tanggal_Lahir_badge" class="date-format-badge">Belum dipilih</span></label>
+                <input type="hidden" id="dap_Tanggal_Lahir">
+                <div class="date-triple-grid">
+                  <select id="dap_tgl_day" class="date-sel-day" onchange="syncTripleDate('dap')"></select>
+                  <select id="dap_tgl_month" class="date-sel-month" onchange="syncTripleDate('dap')"></select>
+                  <select id="dap_tgl_year" class="date-sel-year" onchange="syncTripleDate('dap')"></select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="dap_Agama">Agama *</label>
+                <select id="dap_Agama" class="select-agama"></select>
+              </div>
+            </div>
+
+            <div class="section-divider">Alamat &amp; Wilayah (Dapodik)</div>
+            <div class="form-grid-2">
+              <div class="form-group span-2">
+                <label for="dap_Alamat">Alamat Lengkap *</label>
+                <input type="text" id="dap_Alamat" placeholder="Sesuai penulisan pada Dapodik">
+              </div>
+
+              <div class="form-group">
+                <label for="dap_RT">RT *</label>
+                <div class="input-with-add">
+                  <select id="dap_RT" class="select-rt"></select>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="openAddRtRwModal('RT')">+ RT</button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="dap_RW">RW *</label>
+                <div class="input-with-add">
+                  <select id="dap_RW" class="select-rw"></select>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="openAddRtRwModal('RW')">+ RW</button>
+                </div>
+              </div>
+
+              <div class="form-group span-2">
+                <label>Wilayah Domisili *</label>
+                <div class="radio-inline-group">
+                  <label class="radio-pill"><input type="radio" name="dap_Wilayah_Bogor" value="Bogor" checked onchange="toggleRegionMode('dap')"> Wilayah Kota Bogor (Pilihan Otomatis)</label>
+                  <label class="radio-pill"><input type="radio" name="dap_Wilayah_Bogor" value="Luar" onchange="toggleRegionMode('dap')"> Luar Kota Bogor (Ketik Manual)</label>
+                </div>
+              </div>
+
+              <div class="form-group" id="dap_bogor_kec_wrap">
+                <label for="dap_Kecamatan_select">Kecamatan (Kota Bogor — HURUF KAPITAL) *</label>
+                <select id="dap_Kecamatan_select" onchange="populateKelurahanBogor('dap')"></select>
+              </div>
+              <div class="form-group" id="dap_bogor_kel_wrap">
+                <label for="dap_Kelurahan_select">Kelurahan (Kota Bogor — HURUF KAPITAL) *</label>
+                <select id="dap_Kelurahan_select"></select>
+              </div>
+
+              <div class="form-group hidden" id="dap_luar_kec_wrap">
+                <label for="dap_Kecamatan_manual">Kecamatan (Otomatis HURUF KAPITAL) *</label>
+                <input type="text" id="dap_Kecamatan_manual" class="input-uppercase" oninput="forceUppercase(this)">
+              </div>
+              <div class="form-group hidden" id="dap_luar_kel_wrap">
+                <label for="dap_Kelurahan_manual">Kelurahan / Desa (Otomatis HURUF KAPITAL) *</label>
+                <input type="text" id="dap_Kelurahan_manual" class="input-uppercase" oninput="forceUppercase(this)">
+              </div>
+            </div>
+
+            <div class="section-divider">Data Ayah (Dapodik) <span id="dap_ortu_opt_note_a" class="opt-inline-badge hidden">Tidak Wajib — Diasuh Wali</span></div>
+            <div class="form-grid-3">
+              <div class="form-group">
+                <label for="dap_Nama_Ayah">Nama Lengkap Ayah <span class="dap-ortu-req">*</span></label>
+                <input type="text" id="dap_Nama_Ayah" class="input-uppercase" oninput="forceUppercase(this)">
+              </div>
+              <div class="form-group">
+                <label for="dap_Pekerjaan_Ayah_select">Pekerjaan Ayah</label>
+                <select id="dap_Pekerjaan_Ayah_select" class="select-pekerjaan-ayah" onchange="toggleManualJob('dap_Pekerjaan_Ayah')"></select>
+                <input type="text" id="dap_Pekerjaan_Ayah_manual" class="mt-6 hidden" placeholder="Ketik pekerjaan manual..." oninput="forceTitleCase(this)">
+              </div>
+              <div class="form-group">
+                <label for="dap_NIK_Ayah">NIK Ayah (Angka Saja)</label>
+                <input type="text" id="dap_NIK_Ayah" inputmode="numeric" maxlength="20" oninput="enforceNumericOnly(this, 'warn_dap_NIK_Ayah', 16, 'NIK Ayah')">
+                <div id="warn_dap_NIK_Ayah" class="soft-warning hidden"></div>
+              </div>
+            </div>
+
+            <div class="section-divider">Data Ibu (Dapodik) <span id="dap_ortu_opt_note_i" class="opt-inline-badge hidden">Tidak Wajib — Diasuh Wali</span></div>
+            <div class="form-grid-3">
+              <div class="form-group">
+                <label for="dap_Nama_Ibu">Nama Lengkap Ibu <span class="dap-ortu-req">*</span></label>
+                <input type="text" id="dap_Nama_Ibu" class="input-uppercase" oninput="forceUppercase(this)">
+              </div>
+              <div class="form-group">
+                <label for="dap_Pekerjaan_Ibu_select">Pekerjaan Ibu</label>
+                <select id="dap_Pekerjaan_Ibu_select" class="select-pekerjaan-ibu" onchange="toggleManualJob('dap_Pekerjaan_Ibu')"></select>
+                <input type="text" id="dap_Pekerjaan_Ibu_manual" class="mt-6 hidden" placeholder="Ketik pekerjaan manual..." oninput="forceTitleCase(this)">
+              </div>
+              <div class="form-group">
+                <label for="dap_NIK_Ibu">NIK Ibu (Angka Saja)</label>
+                <input type="text" id="dap_NIK_Ibu" inputmode="numeric" maxlength="20" oninput="enforceNumericOnly(this, 'warn_dap_NIK_Ibu', 16, 'NIK Ibu')">
+                <div id="warn_dap_NIK_Ibu" class="soft-warning hidden"></div>
+              </div>
+            </div>
+
+            <div class="wali-toggle-box">
+              <label class="checkbox-label">
+                <input type="checkbox" id="dap_has_wali" onchange="toggleWaliSection('dap')">
+                <span><strong>Diasuh oleh Wali Murid?</strong></span>
+              </label>
+              <div id="dap_wali_fields" class="hidden mt-12">
+                <div class="form-grid-3">
+                  <div class="form-group">
+                    <label for="dap_Nama_Wali">Nama Lengkap Wali *</label>
+                    <input type="text" id="dap_Nama_Wali" class="input-uppercase" oninput="forceUppercase(this)">
+                  </div>
+                  <div class="form-group">
+                    <label for="dap_Pekerjaan_Wali_select">Pekerjaan Wali</label>
+                    <select id="dap_Pekerjaan_Wali_select" class="select-pekerjaan-wali" onchange="toggleManualJob('dap_Pekerjaan_Wali')"></select>
+                    <input type="text" id="dap_Pekerjaan_Wali_manual" class="mt-6 hidden" placeholder="Ketik pekerjaan manual..." oninput="forceTitleCase(this)">
+                  </div>
+                  <div class="form-group">
+                    <label for="dap_NIK_Wali">NIK Wali (Angka Saja) *</label>
+                    <input type="text" id="dap_NIK_Wali" inputmode="numeric" maxlength="20" oninput="enforceNumericOnly(this, 'warn_dap_NIK_Wali', 16, 'NIK Wali')">
+                    <div id="warn_dap_NIK_Wali" class="soft-warning hidden"></div>
+                  </div>
+                </div>
+
+                <div class="wali-rule-selector">
+                  <div class="wali-rule-title">⚖️ Pilih Aturan Perbandingan Data (Karena Diasuh Wali):</div>
+                  <div class="radio-stack-group">
+                    <label class="radio-pill"><input type="radio" name="form_mode_wali_dap" value="NORMAL" checked onchange="syncWaliModeRadios('NORMAL')"> <span><strong>Aturan Biasa:</strong> Tetap membandingkan Data Ayah &amp; Ibu.</span></label>
+                    <label class="radio-pill"><input type="radio" name="form_mode_wali_dap" value="WALI" onchange="syncWaliModeRadios('WALI')"> <span><strong>Mode Perbandingan Wali:</strong> Dapodik &amp; KK beralih membandingkan Nama &amp; NIK Wali.</span></label>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-nav-footer">
+            <button type="button" class="btn btn-outline" onclick="switchFormTab('kk')">← Kembali ke Kartu Keluarga</button>
+            <button type="button" class="btn btn-outline" onclick="switchFormTab('nisn')">Lanjut ke Data NISN →</button>
+          </div>
+        </div>
+
+        <!-- ========== TAB 4: FORM DATA NISN ========== -->
+        <div id="form-tab-nisn" class="form-tab-pane hidden">
+          <div class="info-banner info-sky flex-between">
+            <div><strong>Versi 4 — Berdasarkan Data NISN:</strong> Isi sesuai data NISN di Verval PD / Kartu NISN.</div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="copyDapodikToNISN()">📋 Salin dari Dapodik</button>
+          </div>
+
+          <div class="skip-doc-box">
+            <label class="checkbox-label">
+              <input type="checkbox" id="nisn_skip_cb" onchange="toggleSkipDoc('nisn')">
+              <span><strong>Lewati Data NISN untuk sementara</strong></span>
+            </label>
+            <div id="nisn_skip_reasons" class="skip-reason-group hidden">
+              <div class="skip-reason-title">Pilih salah satu alasan Data NISN dilewati *:</div>
+              <div class="radio-inline-group">
+                <label class="radio-pill"><input type="radio" name="nisn_skip_reason" value="Belum ada Data NISN"> Belum ada Data NISN</label>
+                <label class="radio-pill"><input type="radio" name="nisn_skip_reason" value="Masih proses pengecekan / Verval NISN"> Masih proses pengecekan / Verval NISN</label>
+                <label class="radio-pill"><input type="radio" name="nisn_skip_reason" value="Belum diinput manual"> Belum diinput manual</label>
+              </div>
+            </div>
+          </div>
+
+          <div id="nisn_fields_wrap">
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="nisn_NISN">NISN (10 Digit) *</label>
+                <input type="text" id="nisn_NISN" inputmode="numeric" maxlength="15" oninput="enforceNumericOnly(this, 'warn_nisn_NISN', 10, 'NISN'); updateFormTabDots();">
+                <div id="warn_nisn_NISN" class="soft-warning hidden"></div>
+              </div>
+
+              <div class="form-group">
+                <label for="nisn_Jenis_Kelamin">Jenis Kelamin *</label>
+                <select id="nisn_Jenis_Kelamin">
+                  <option value="">-- Pilih Jenis Kelamin --</option>
+                  <option value="Laki-laki">Laki-laki</option>
+                  <option value="Perempuan">Perempuan</option>
+                </select>
+              </div>
+
+              <div class="form-group span-2">
+                <label for="nisn_Nama_Lengkap">Nama Lengkap Anak (Otomatis HURUF KAPITAL) *</label>
+                <input type="text" id="nisn_Nama_Lengkap" class="input-uppercase" oninput="forceUppercase(this); updateFormTabDots();">
+              </div>
+
+              <div class="form-group">
+                <label for="nisn_Tempat_Lahir">Tempat Lahir (Otomatis HURUF KAPITAL) *</label>
+                <input type="text" id="nisn_Tempat_Lahir" class="input-uppercase" oninput="forceUppercase(this)">
+              </div>
+
+              <div class="form-group">
+                <label>Tanggal Lahir (Wajib DD/MM/YYYY) * <span id="nisn_Tanggal_Lahir_badge" class="date-format-badge">Belum dipilih</span></label>
+                <input type="hidden" id="nisn_Tanggal_Lahir">
+                <div class="date-triple-grid">
+                  <select id="nisn_tgl_day" class="date-sel-day" onchange="syncTripleDate('nisn')"></select>
+                  <select id="nisn_tgl_month" class="date-sel-month" onchange="syncTripleDate('nisn')"></select>
+                  <select id="nisn_tgl_year" class="date-sel-year" onchange="syncTripleDate('nisn')"></select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-nav-footer">
+            <button type="button" class="btn btn-outline" onclick="switchFormTab('dapodik')">← Kembali ke Dapodik</button>
+            <button type="button" class="btn btn-outline" onclick="switchFormTab('bio')">Lanjut ke Bio Rapor →</button>
+          </div>
+        </div>
+
+        <!-- ========== TAB 5: FORM BIO RAPOR ========== -->
+        <div id="form-tab-bio" class="form-tab-pane hidden">
+          <div class="info-banner info-amber flex-between">
+            <div><strong>Versi 5 — Berdasarkan Bio Rapor:</strong> Isi sesuai biodata pada buku rapor murid.</div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="copyDapodikToBio()">📋 Salin dari Dapodik</button>
+          </div>
+
+          <div class="skip-doc-box">
+            <label class="checkbox-label">
+              <input type="checkbox" id="bio_skip_cb" onchange="toggleSkipDoc('bio')">
+              <span><strong>Lewati Bio Rapor untuk sementara</strong></span>
+            </label>
+            <div id="bio_skip_reasons" class="skip-reason-group hidden">
+              <div class="skip-reason-title">Pilih salah satu alasan Bio Rapor dilewati *:</div>
+              <div class="radio-inline-group">
+                <label class="radio-pill"><input type="radio" name="bio_skip_reason" value="Belum ada Bio Rapor"> Belum ada Bio Rapor</label>
+                <label class="radio-pill"><input type="radio" name="bio_skip_reason" value="Belum mengumpulkan fotokopi Bio Rapor"> Belum mengumpulkan fotokopi Bio Rapor</label>
+                <label class="radio-pill"><input type="radio" name="bio_skip_reason" value="Belum diinput manual"> Belum diinput manual</label>
+              </div>
+            </div>
+          </div>
+
+          <div id="bio_fields_wrap">
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="bio_NISN">NISN (10 Digit) *</label>
+                <input type="text" id="bio_NISN" inputmode="numeric" maxlength="15" oninput="enforceNumericOnly(this, 'warn_bio_NISN', 10, 'NISN'); updateFormTabDots();">
+                <div id="warn_bio_NISN" class="soft-warning hidden"></div>
+              </div>
+
+              <div class="form-group">
+                <label for="bio_Jenis_Kelamin">Jenis Kelamin *</label>
+                <select id="bio_Jenis_Kelamin">
+                  <option value="">-- Pilih Jenis Kelamin --</option>
+                  <option value="Laki-laki">Laki-laki</option>
+                  <option value="Perempuan">Perempuan</option>
+                </select>
+              </div>
+
+              <div class="form-group span-2">
+                <label for="bio_Nama_Lengkap">Nama Lengkap Anak (Otomatis HURUF KAPITAL) *</label>
+                <input type="text" id="bio_Nama_Lengkap" class="input-uppercase" oninput="forceUppercase(this); updateFormTabDots();">
+              </div>
+
+              <div class="form-group">
+                <label for="bio_Tempat_Lahir">Tempat Lahir (Otomatis HURUF KAPITAL) *</label>
+                <input type="text" id="bio_Tempat_Lahir" class="input-uppercase" oninput="forceUppercase(this)">
+              </div>
+
+              <div class="form-group">
+                <label>Tanggal Lahir (Wajib DD/MM/YYYY) * <span id="bio_Tanggal_Lahir_badge" class="date-format-badge">Belum dipilih</span></label>
+                <input type="hidden" id="bio_Tanggal_Lahir">
+                <div class="date-triple-grid">
+                  <select id="bio_tgl_day" class="date-sel-day" onchange="syncTripleDate('bio')"></select>
+                  <select id="bio_tgl_month" class="date-sel-month" onchange="syncTripleDate('bio')"></select>
+                  <select id="bio_tgl_year" class="date-sel-year" onchange="syncTripleDate('bio')"></select>
+                </div>
+              </div>
+
+              <div class="form-group span-2">
+                <label for="bio_Alamat">Alamat Lengkap *</label>
+                <input type="text" id="bio_Alamat" placeholder="Sesuai penulisan alamat pada Bio Rapor">
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-nav-footer">
+            <button type="button" class="btn btn-outline" onclick="switchFormTab('nisn')">← Kembali ke Data NISN</button>
+            <span></span>
+          </div>
+        </div>
+
+        <!-- ========== TAB DINAMIS UNTUK JENIS BERKAS KUSTOM MILIK KELAS INI ========== -->
+        <div id="custom-doc-form-panes"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('modal-student-form')">Batal</button>
+        <button type="button" class="btn btn-primary" onclick="openConfirmPreviewModal()">Tinjau &amp; Konfirmasi Sebelum Simpan →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: KONFIRMASI PRATINJAU SEBELUM SUBMIT ==================== -->
+  <div id="modal-confirm-preview" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header">
+        <div>
+          <h3>Konfirmasi Kelengkapan &amp; Kesesuaian Berkas</h3>
+          <p class="modal-sub">Apakah seluruh data di bawah ini sudah benar-benar sesuai dengan berkas fisik?</p>
+        </div>
+        <button type="button" class="btn-close" onclick="closeModal('modal-confirm-preview')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-warning">
+          <strong>Periksa Kembali Sebelum Menyimpan:</strong> Pastikan penulisan huruf, tanda petik ('), tempat lahir, tanggal lahir (DD/MM/YYYY), dan nomor NIK/NISN sudah tepat.
+        </div>
+        <div id="confirm-preview-content" class="preview-cards-wrap"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-confirm-preview')">← Periksa &amp; Edit Lagi</button>
+        <button type="button" class="btn btn-primary" onclick="submitConfirmedStudentData()">✓ Ya, Data Sesuai Berkas — Simpan &amp; Sinkronkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: LIHAT DETAIL, VISUAL DIFF DINAMIS & KUNCI ==================== -->
+  <div id="modal-student-detail" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header">
+        <div>
+          <h3 id="detail-student-name">Detail Data Murid</h3>
+          <p class="modal-sub" id="detail-student-meta">-</p>
+        </div>
+        <button type="button" class="btn-close" onclick="closeModal('modal-student-detail')">✕</button>
+      </div>
+
+      <div class="detail-status-strip" id="detail-status-strip"></div>
+
+      <div id="detail-tabs-bar" class="doc-tabs-bar">
+        <button type="button" class="doc-tab active" data-dtab="diff" onclick="switchDetailTab('diff')">⚖️ Bandingkan Berdampingan</button>
+        <button type="button" class="doc-tab" data-dtab="akte" onclick="switchDetailTab('akte')">📄 Akte</button>
+        <button type="button" class="doc-tab" data-dtab="kk" onclick="switchDetailTab('kk')">👨‍👩‍👧 KK</button>
+        <button type="button" class="doc-tab" data-dtab="dapodik" onclick="switchDetailTab('dapodik')">🏫 Dapodik</button>
+        <button type="button" class="doc-tab" data-dtab="nisn" onclick="switchDetailTab('nisn')">🆔 Data NISN</button>
+        <button type="button" class="doc-tab" data-dtab="bio" onclick="switchDetailTab('bio')">📘 Bio Rapor</button>
+        <div id="detail-custom-tabs" class="custom-tabs-inline"></div>
+        <button type="button" class="doc-tab" data-dtab="logs" onclick="switchDetailTab('logs')">🕒 Riwayat</button>
+      </div>
+
+      <div id="student-detail-body" class="modal-body">
+        <div id="detail-tab-diff" class="detail-pane"></div>
+        <div id="detail-tab-akte" class="detail-pane hidden"></div>
+        <div id="detail-tab-kk" class="detail-pane hidden"></div>
+        <div id="detail-tab-dapodik" class="detail-pane hidden"></div>
+        <div id="detail-tab-nisn" class="detail-pane hidden"></div>
+        <div id="detail-tab-bio" class="detail-pane hidden"></div>
+        <div id="detail-custom-panes"></div>
+        <div id="detail-tab-logs" class="detail-pane hidden"></div>
+      </div>
+
+      <div class="modal-footer">
+        <div class="btn-group wrap">
+          <button type="button" id="btn-detail-lock" class="btn btn-lock-outline hidden" onclick="toggleLockFromDetail()">🔒 Kunci Data</button>
+          <button type="button" id="btn-detail-repair" class="btn btn-warning hidden" onclick="openRepairFromDetail()">🔧 Perbaiki Data Tidak Valid</button>
+          <button type="button" id="btn-detail-edit" class="btn btn-outline" onclick="openEditFromDetail()">✏️ Edit Formulir Lengkap</button>
+        </div>
+        <button type="button" class="btn btn-primary" onclick="closeModal('modal-student-detail')">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: PERBAIKAN DATA SEKALIGUS (SEMUA DOKUMEN + KUSTOM) ==================== -->
+  <div id="modal-repair-data" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3>Tandai &amp; Input Perbaikan Data (Bisa Banyak Perubahan Sekaligus)</h3>
+          <p class="modal-sub">Murid: <strong id="repair-student-name">-</strong> • Status akan menjadi <span class="badge badge-repaired">Biru Muda (Valid Diperbaiki)</span> jika sudah cocok.</p>
+        </div>
+        <button type="button" class="btn-close" onclick="closeModal('modal-repair-data')">✕</button>
+      </div>
+
+      <div id="repair-modal-body" class="modal-body">
+        <input type="hidden" id="repair-student-id">
+        <div id="repair-mismatch-summary" class="alert alert-danger"></div>
+
+        <div class="repair-builder-box">
+          <div class="repair-builder-title">➕ Susun Perubahan (Bisa Pilih Berkas Lain Setelah Dimasukkan ke Daftar)</div>
+
+          <div class="form-group">
+            <label for="repair-doc-select">1. Pilih Berkas / Data yang Diperbaiki *</label>
+            <select id="repair-doc-select" onchange="onRepairDocChange()"></select>
+          </div>
+
+          <div id="repair-step-fields" class="form-group hidden">
+            <label>2. Pilih Satu atau Beberapa Bagian Data yang Diperbaiki *</label>
+            <div id="repair-field-checkboxes" class="repair-chip-grid"></div>
+          </div>
+
+          <div id="repair-rtrw-mode-wrap" class="form-group hidden">
+            <label>Pilih Jenis Perubahan RT / RW *</label>
+            <div class="radio-inline-group">
+              <label class="radio-pill"><input type="radio" name="repair_rtrw_mode" value="RT" onchange="renderRepairInputs()"> Hanya RT saja</label>
+              <label class="radio-pill"><input type="radio" name="repair_rtrw_mode" value="RW" onchange="renderRepairInputs()"> Hanya RW saja</label>
+              <label class="radio-pill"><input type="radio" name="repair_rtrw_mode" value="BOTH" checked onchange="renderRepairInputs()"> Keduanya (RT dan RW)</label>
+            </div>
+          </div>
+
+          <div id="repair-dynamic-inputs" class="repair-inputs-container hidden"></div>
+
+          <div id="repair-note-wrap" class="form-group hidden">
+            <label for="repair-note">Catatan Perbaikan untuk Bagian Ini (Opsional)</label>
+            <input type="text" id="repair-note" placeholder="Contoh: Operator Dapodik sudah menyinkronkan sesuai KK terbaru">
+          </div>
+
+          <div id="repair-add-btn-wrap" class="hidden mt-12">
+            <button type="button" class="btn btn-teal-outline btn-block" onclick="addCurrentRepairToQueue()">+ Masukkan ke Daftar Perubahan (Lalu Pilih Perbaikan Lainnya)</button>
+          </div>
+        </div>
+
+        <div id="repair-queue-section" class="repair-queue-box mt-12">
+          <div class="repair-queue-header">
+            <div>
+              <strong>📋 Daftar Perubahan Siap Disimpan Sekaligus</strong>
+              <span id="repair-queue-count" class="badge badge-info">0 perubahan</span>
+            </div>
+            <button type="button" id="btn-clear-repair-queue" class="btn btn-ghost btn-xs hidden" onclick="clearRepairQueue()">Kosongkan</button>
+          </div>
+          <div id="repair-queue-list" class="repair-queue-list">
+            <div class="hint-text">Belum ada perubahan dalam daftar.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('modal-repair-data')">Batal</button>
+        <button type="button" id="btn-submit-all-repairs" class="btn btn-primary" onclick="submitDataRepair()">✓ Simpan Semua Perubahan &amp; Sinkronkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 5: IMPORT TEMPLATE GOOGLE SHEETS BERTOKEN ==================== -->
+  <div id="modal-import-sheets" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header">
+        <div>
+          <h3>Import Data Otomatis via Template Google Sheets</h3>
+          <p class="modal-sub">Mencakup 5 tab utama + otomatis menyertakan tab Berkas Kustom milik kelas target jika ada.</p>
+        </div>
+        <button type="button" class="btn-close" onclick="closeModal('modal-import-sheets')">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="import-step-box">
+          <div class="import-step-title"><span class="step-circle">1</span> Pilih Target Angkatan &amp; Kelas</div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="import-angkatan">Target Angkatan *</label>
+              <select id="import-angkatan" onchange="onImportAngkatanChange()"></select>
+            </div>
+            <div class="form-group">
+              <label for="import-default-kelas">Kelas Bawaan (juga menentukan tab berkas kustom pada template)</label>
+              <select id="import-default-kelas"></select>
+            </div>
+          </div>
+        </div>
+
+        <div class="import-step-box">
+          <div class="import-step-title"><span class="step-circle">2</span> Buat Template Google Sheets Otomatis (Verifikasi Token Email)</div>
+          <div class="token-flow-row">
+            <button type="button" class="btn btn-outline" id="btn-req-tpl-token" onclick="requestTemplateToken()">✉️ Kirim Token ke Email Saya</button>
+            <input type="text" id="import-email-token" placeholder="Masukkan 6 digit token email..." maxlength="6" inputmode="numeric">
+            <button type="button" class="btn btn-primary" onclick="generateImportTemplate()">+ Buat Template di Google Sheets</button>
+          </div>
+          <div id="import-token-msg" class="hint-text mt-6"></div>
+        </div>
+
+        <div class="import-step-box">
+          <div class="import-step-title"><span class="step-circle">3</span> Baca &amp; Periksa Tab Spreadsheet Data</div>
+          <div class="form-group">
+            <label for="import-sheet-url">Link Google Spreadsheet (Selalu kosong saat dibuka — terisi otomatis setelah buat template baru)</label>
+            <div class="url-action-row">
+              <input type="url" id="import-sheet-url" placeholder="Klik Buat Template di atas atau tempel link Google Sheets di sini...">
+              <button type="button" class="btn btn-primary" onclick="readImportSpreadsheet()">🔍 Baca Tab Spreadsheet Data</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="import-preview-section" class="import-step-box hidden">
+          <div class="import-step-title"><span class="step-circle">4</span> Hasil Pengecekan Otomatis Sebelum Tarik Data</div>
+          <div id="import-summary-badges" class="mb-10"></div>
+          <div id="import-warnings-box" class="hidden"></div>
+
+          <div id="import-dash-option" class="alert alert-info hidden">
+            <label class="checkbox-label">
+              <input type="checkbox" id="import-fill-dash">
+              <span><strong>Tetap Lanjutkan:</strong> Tandai kolom Nama Ayah/Ibu yang kosong pada Akte sebagai <code>-</code>.</span>
+            </label>
+          </div>
+
+          <div class="table-responsive" style="max-height: 280px; overflow-y: auto;">
+            <table class="data-table compact-table">
+              <thead>
+                <tr>
+                  <th>Baris</th>
+                  <th>Kelas</th>
+                  <th>Nama Murid</th>
+                  <th>Akte</th>
+                  <th>KK</th>
+                  <th>Dapodik</th>
+                  <th>NISN</th>
+                  <th>Bio Rapor</th>
+                  <th>Status Pengecekan</th>
+                </tr>
+              </thead>
+              <tbody id="import-preview-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="mt-12 text-right">
+            <button type="button" class="btn btn-primary btn-lg" onclick="confirmCommitImport()">✓ Confirm &amp; Tarik Semua Data ke Database</button>
+          </div>
+        </div>
+
+        <div id="import-result-box" class="hidden mt-12"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-import-sheets')">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 6: UBAH PASSWORD (VIA TOKEN EMAIL) ==================== -->
+  <div id="modal-change-password" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3>Ubah Password Admin</h3>
+        <button type="button" class="btn-close" onclick="closeModal('modal-change-password')">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="hint-text mb-12">Untuk keamanan, sistem mengirim kode token 6 digit ke email akun Google pemilik aplikasi sebelum password diubah.</p>
+
+        <div class="form-group">
+          <button type="button" class="btn btn-outline btn-block" id="btn-req-pass-token" onclick="requestPasswordChangeToken()">✉️ Kirim Token Konfirmasi ke Email Saya</button>
+          <div id="pass-token-status" class="hint-text mt-6"></div>
+        </div>
+
+        <div class="form-group">
+          <label for="cp-token">Kode Token Email (6 Digit) *</label>
+          <input type="text" id="cp-token" maxlength="6" inputmode="numeric" placeholder="Masukkan token dari email">
+        </div>
+
+        <div class="form-group">
+          <label for="cp-new-pass">Password Baru (Minimal 6 karakter) *</label>
+          <div class="password-input-wrap">
+            <input type="password" id="cp-new-pass" placeholder="Masukkan password baru">
+            <button type="button" class="btn-emoji-eye" id="btn-toggle-cp-new" onclick="togglePasswordVisibility('cp-new-pass', 'btn-toggle-cp-new')">🙈</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="cp-confirm-pass">Ulangi Password Baru *</label>
+          <div class="password-input-wrap">
+            <input type="password" id="cp-confirm-pass" placeholder="Ulangi password baru">
+            <button type="button" class="btn-emoji-eye" id="btn-toggle-cp-confirm" onclick="togglePasswordVisibility('cp-confirm-pass', 'btn-toggle-cp-confirm')">🙈</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('modal-change-password')">Batal</button>
+        <button type="button" class="btn btn-primary" onclick="submitChangePassword()">Simpan Password Baru</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 7: TAMBAH ANGKATAN ==================== -->
+  <div id="modal-add-angkatan" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3>Tambah Tahun Angkatan</h3>
+        <button type="button" class="btn-close" onclick="closeModal('modal-add-angkatan')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="input-new-angkatan">Format Wajib TAHUN/TAHUN *</label>
+          <input type="text" id="input-new-angkatan" placeholder="Contoh: 2027/2028" maxlength="9">
+          <small class="hint-text">Contoh penulisan yang benar: <code>2027/2028</code>, <code>2028/2029</code>.</small>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('modal-add-angkatan')">Batal</button>
+        <button type="button" class="btn btn-primary" onclick="submitAddAngkatan()">Tambah Angkatan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 8: TAMBAH KELAS ==================== -->
+  <div id="modal-add-kelas" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3>Tambah Kelas Baru</h3>
+        <button type="button" class="btn-close" onclick="closeModal('modal-add-kelas')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="input-new-kelas">Nama Kelas *</label>
+          <input type="text" id="input-new-kelas" class="input-uppercase" placeholder="Contoh: 6C atau 6D" maxlength="15" oninput="forceUppercase(this)">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('modal-add-kelas')">Batal</button>
+        <button type="button" class="btn btn-primary" onclick="submitAddKelas()">Tambah Kelas</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 9: TAMBAH ANGKA RT / RW (> 20) ==================== -->
+  <div id="modal-add-rtrw" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3 id="rtrw-modal-title">Tambah Pilihan RT</h3>
+        <button type="button" class="btn-close" onclick="closeModal('modal-add-rtrw')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="rtrw-modal-type">
+        <div class="form-group">
+          <label for="input-new-rtrw">Masukkan Angka (di atas 20) *</label>
+          <input type="text" id="input-new-rtrw" inputmode="numeric" maxlength="3" placeholder="Contoh: 21" oninput="enforceNumericOnly(this, null, 0, '')">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('modal-add-rtrw')">Batal</button>
+        <button type="button" class="btn btn-primary" onclick="submitAddRtRw()">Tambahkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 10: PENGATURAN UNIVERSAL PURE LOGO ==================== -->
+  <div id="modal-logo-settings" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-md">
+      <div class="modal-header">
+        <h3>Pengaturan Universal — Logo &amp; Identitas Sekolah</h3>
+        <button type="button" class="btn-close" onclick="closeModal('modal-logo-settings')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="logo-school-name">Nama Sekolah / Judul Aplikasi</label>
+          <input type="text" id="logo-school-name" placeholder="Contoh: SDN Contoh 01 Kota Bogor" oninput="updateLogoPreviewBox()">
+        </div>
+
+        <div class="form-group">
+          <label for="logo-file-input">Unggah Logo Sekolah (PNG transparan — Pure Logo tanpa bingkai)</label>
+          <input type="file" id="logo-file-input" accept="image/*" onchange="handleLogoUpload(event)">
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="logo-size">Ukuran Logo</label>
+            <select id="logo-size" onchange="updateLogoPreviewBox()">
+              <option value="small">Kecil</option>
+              <option value="medium">Sedang</option>
+              <option value="large">Besar</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="logo-position">Posisi di Header</label>
+            <select id="logo-position" onchange="updateLogoPreviewBox()">
+              <option value="left">Rata Kiri</option>
+              <option value="center">Rata Tengah</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="logo-preview-stage">
+          <div class="hint-text mb-6">Pratinjau Tampilan Pure Logo:</div>
+          <div id="logo-preview-container" class="brand-header brand-left">
+            <img id="logo-preview-img" class="app-logo hidden" alt="Pratinjau Logo">
+            <div class="brand-text">
+              <strong id="logo-preview-title">Sistem Sinkronisasi Data Murid</strong>
+              <span id="logo-preview-empty" class="hint-text">(Belum ada logo diunggah)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger-outline" onclick="clearUploadedLogo()">Hapus Logo</button>
+        <div class="btn-group">
+          <button type="button" class="btn btn-ghost" onclick="closeModal('modal-logo-settings')">Batal</button>
+          <button type="button" class="btn btn-primary" onclick="saveLogoSettings()">Simpan Tampilan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 11: KONFIRMASI HAPUS MURID ==================== -->
+  <div id="modal-confirm-delete" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3>Hapus Data Murid?</h3>
+        <button type="button" class="btn-close" onclick="closeModal('modal-confirm-delete')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="delete-student-id">
+        <p>Apakah Anda yakin ingin menghapus permanen seluruh data berkas dan riwayat perbaikan untuk murid <strong id="delete-student-name">-</strong>?</p>
+        <div class="alert alert-danger mt-12">Tindakan ini tidak dapat dibatalkan.</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('modal-confirm-delete')">Batal</button>
+        <button type="button" class="btn btn-danger" onclick="confirmDeleteStudent()">Ya, Hapus Permanen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 12: EDIT NAMA ANGKATAN / KELAS ==================== -->
+  <div id="modal-rename-master" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3 id="rename-master-title">Ubah Nama</h3>
+        <button type="button" class="btn-close" onclick="closeModal('modal-rename-master')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="rename-master-type">
+        <input type="hidden" id="rename-master-old">
+
+        <div class="alert alert-info" id="rename-master-desc">
+          Seluruh data murid di dalamnya akan otomatis mengikuti nama baru.
+        </div>
+
+        <div class="form-group">
+          <label for="rename-master-new" id="rename-master-label">Nama Baru *</label>
+          <input type="text" id="rename-master-new" placeholder="Masukkan nama baru...">
+          <small class="hint-text" id="rename-master-hint"></small>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('modal-rename-master')">Batal</button>
+        <button type="button" class="btn btn-primary" onclick="submitRenameMaster()">Simpan Nama Baru</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 13: HAPUS UTUH ANGKATAN / KELAS (KETIK "hapus") ==================== -->
+  <div id="modal-delete-master" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3 id="delete-master-title">Hapus Permanen?</h3>
+        <button type="button" class="btn-close" onclick="closeModal('modal-delete-master')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="delete-master-type">
+        <input type="hidden" id="delete-master-target">
+
+        <div class="alert alert-danger" id="delete-master-warning">
+          Tindakan ini akan menghapus seluruh data murid beserta semua berkas dan riwayatnya secara permanen.
+        </div>
+
+        <div class="form-group">
+          <label for="delete-master-confirm-input">Ketik kata <code>hapus</code> di bawah ini untuk mengaktifkan tombol hapus *</label>
+          <input type="text" id="delete-master-confirm-input" autocomplete="off" placeholder="Ketik: hapus" oninput="validateDeleteMasterInput()">
+          <small class="hint-text" id="delete-master-confirm-hint">Tombol hapus hanya aktif jika Anda mengetik tepat kata <strong>hapus</strong>.</small>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('modal-delete-master')">Batal</button>
+        <button type="button" id="btn-confirm-delete-master" class="btn btn-danger" onclick="submitDeleteMaster()" disabled>🗑 Hapus Secara Utuh</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 14: PENGATURAN KHUSUS KELAS (KATEGORI & BERKAS KUSTOM) ==================== -->
+  <div id="modal-class-settings" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header">
+        <div>
+          <h3>🎛️ Pengaturan Khusus Kelas <span id="cs-kelas-title">-</span></h3>
+          <p class="modal-sub">Angkatan <strong id="cs-angkatan-title">-</strong> • Pengaturan ini <strong>terpisah per kelas</strong> dan otomatis disinkronkan ke Laman Orang Tua kelas ini.</p>
+        </div>
+        <button type="button" class="btn-close" onclick="closeModal('modal-class-settings')">✕</button>
+      </div>
+
+      <div class="doc-tabs-bar">
+        <button type="button" class="doc-tab active" data-cstab="categories" onclick="switchClassSettingsTab('categories')">⚖️ Kategori Perbandingan &amp; Kolom</button>
+        <button type="button" class="doc-tab" data-cstab="docs" onclick="switchClassSettingsTab('docs')">📁 Jenis Berkas Tambahan (Baru)</button>
+      </div>
+
+      <div id="class-settings-body" class="modal-body">
+        <!-- TAB A: KATEGORI PERBANDINGAN & KOLOM -->
+        <div id="cs-tab-categories">
+          <div class="cs-section-toolbar">
+            <div class="hint-text" style="margin:0;">Atur kolom yang dibandingkan pada setiap kategori, atau tambahkan kategori perbandingan baru secara manual.</div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="toggleNewCategoryBuilder(true)">+ Tambah Kategori Perbandingan Baru</button>
+          </div>
+
+          <div id="cs-new-category-box" class="cs-builder-card hidden">
+            <div class="cs-builder-title" id="cs-cat-builder-title">➕ Buat Kategori Perbandingan Baru</div>
+            <input type="hidden" id="cs-edit-cat-idx">
+
+            <div class="form-group">
+              <label for="cs-cat-name">1. Nama Kategori Perbandingan *</label>
+              <input type="text" id="cs-cat-name" placeholder="Contoh: Ijazah TK, KK & Dapodik atau Akte & Dapodik">
+            </div>
+
+            <div class="form-group">
+              <label>2. Pilih Minimal 2 Berkas yang Dibandingkan *</label>
+              <div id="cs-cat-docs-grid" class="rule-chip-list"></div>
+            </div>
+
+            <div class="form-group">
+              <label>3. Pilih Kolom Apa Saja yang Dibandingkan *</label>
+              <div id="cs-cat-fields-grid" class="rule-chip-list"></div>
+              <small class="hint-text">Hanya kolom yang tersedia di minimal 2 berkas terpilih yang muncul untuk dicentang.</small>
+            </div>
+
+            <div class="btn-group wrap">
+              <button type="button" class="btn btn-primary btn-sm" onclick="saveCategoryFromBuilder()">✓ Masukkan ke Daftar Kategori</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="toggleNewCategoryBuilder(false)">Batal</button>
+            </div>
+          </div>
+
+          <div id="cs-categories-list" class="rules-grid mt-12"></div>
+        </div>
+
+        <!-- TAB B: JENIS BERKAS TAMBAHAN (KUSTOM) -->
+        <div id="cs-tab-docs" class="hidden">
+          <div class="alert alert-info">
+            <strong>Cara Menambah Jenis Berkas Baru:</strong> Tulis nama berkas baru (misalnya <em>Ijazah TK</em>, <em>KIA</em>, atau <em>Kartu KIP</em>), lalu centang kolom isian apa saja yang ada pada berkas tersebut. Tab baru di Spreadsheet dan tab baru di Formulir Input/Edit akan terbentuk otomatis, lalu Anda bisa menambahkannya ke Kategori Perbandingan pada tab pertama.
+          </div>
+
+          <div class="cs-section-toolbar">
+            <div class="hint-text" style="margin:0;">5 berkas bawaan (Akte, KK, Dapodik, Data NISN, Bio Rapor) selalu tersedia.</div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="toggleNewDocBuilder(true)">+ Tambah Jenis Berkas Baru</button>
+          </div>
+
+          <div id="cs-new-doc-box" class="cs-builder-card hidden">
+            <div class="cs-builder-title" id="cs-doc-builder-title">📁 Buat Jenis Berkas Baru</div>
+            <input type="hidden" id="cs-edit-doc-idx">
+
+            <div class="form-group">
+              <label for="cs-doc-name">1. Nama Jenis Berkas Baru *</label>
+              <input type="text" id="cs-doc-name" placeholder="Contoh: Ijazah TK / KIA / Kartu KIP">
+            </div>
+
+            <div class="form-group">
+              <label>2. Pilih Isian Kolom untuk Berkas Ini (dari Katalog Isian Standar) *</label>
+              <div id="cs-doc-fields-grid" class="rule-chip-list"></div>
+              <small class="hint-text">Kolom <strong>Nama Lengkap</strong> otomatis disertakan sebagai identitas utama murid.</small>
+            </div>
+
+            <div class="btn-group wrap">
+              <button type="button" class="btn btn-primary btn-sm" onclick="saveCustomDocFromBuilder()">✓ Tambahkan Jenis Berkas</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="toggleNewDocBuilder(false)">Batal</button>
+            </div>
+          </div>
+
+          <div id="cs-custom-docs-list" class="rules-grid mt-12"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="resetClassSettingsToDefault()">↺ Kembalikan ke 4 Kategori Bawaan</button>
+        <div class="btn-group">
+          <button type="button" class="btn btn-ghost" onclick="closeModal('modal-class-settings')">Batal</button>
+          <button type="button" class="btn btn-primary" onclick="submitClassSettings()">✓ Simpan Pengaturan Kelas &amp; Hitung Ulang</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== AREA CETAK LAPORAN (PDF / PRINT) ==================== -->
+  <section id="print-area" class="print-only"></section>
+
+  <!-- ==================== PENGATURAN KONEKSI BACKEND GOOGLE APPS SCRIPT ==================== -->
+  <script>
+    // WAJIB DIGANTI: Tempel URL Web App Google Apps Script (/exec) Anda di antara tanda kutip di bawah ini
+    window.GAS_API_URL = 'https://script.google.com/macros/s/AKfycbxCWbtMjTcSzOI9MKppC9Iuvvejc25AezXdCuj1ew9EDIw5zgArIGho4kliuQKhC_rs/exec';
+  </script>
+  <script src="app-core.js"></script>
+  <script src="app-forms.js"></script>
+</body>
+</html>
