@@ -1,7 +1,8 @@
 /**
  * ============================================================================
- * FILE: app-core.js (Versi 8 — Edisi GitHub Pages Frontend)
+ * FILE: app-core.js (Versi 8.1 — Edisi GitHub Pages + Auto Favicon & Judul Tab)
  * - Jembatan Otomatis GitHub <-> Google Apps Script API (doPost)
+ * - Auto-Update Ikon Tab Browser (Favicon) & Judul Tab + Cache Logo Instan
  * - Soft Recovery Timeout (Anti Layar Putih Blank)
  * - Cache Detail Kelas & Update In-Memory (Edit Bergiliran Tetap Cepat)
  * - Filter Admin Terfokus (Menyembunyikan Kategori Lain Saat Fokus 1 Kategori)
@@ -15,7 +16,6 @@
 // ==================== JEMBATAN KONEKSI GITHUB PAGES -> GOOGLE APPS SCRIPT ====================
 
 (function initGasApiBridge() {
-  // Jika sudah berjalan langsung di dalam Google Apps Script, gunakan bawaan Google
   if (window.google && window.google.script && window.google.script.run) {
     return;
   }
@@ -48,7 +48,6 @@
             method: 'POST',
             redirect: 'follow',
             headers: {
-              // text/plain wajib dipakai agar bebas blokir CORS preflight di Google Apps Script
               'Content-Type': 'text/plain;charset=utf-8'
             },
             body: JSON.stringify({
@@ -388,14 +387,36 @@ function getPublicSiteBaseUrl() {
   return document.body.getAttribute('data-webapp-url') || '';
 }
 
+function loadCachedLogoConfig() {
+  try {
+    var raw = localStorage.getItem('SDM_LOGO_CACHE');
+    if (raw) {
+      var parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        APP_STATE.config.logoConfig = Object.assign({}, APP_STATE.config.logoConfig, parsed);
+        applyLogoConfigToUI(true);
+      }
+    }
+  } catch (e) {}
+}
+
+function saveCachedLogoConfig(logoCfg) {
+  try {
+    if (logoCfg && typeof logoCfg === 'object') {
+      localStorage.setItem('SDM_LOGO_CACHE', JSON.stringify(logoCfg));
+    }
+  } catch (e) {}
+}
+
 document.addEventListener('DOMContentLoaded', function() {
   APP_STATE.initialMode = detectInitialModeFromUrl();
   APP_STATE.webAppUrl = getPublicSiteBaseUrl();
 
+  // Terapkan langsung logo & favicon dari cache browser agar tab langsung berubah tanpa jeda
+  loadCachedLogoConfig();
   populateMasterDropdowns();
   setupGlobalListeners();
 
-  // Peringatan cepat jika URL GAS belum diisi di index.html
   var apiUrl = String(window.GAS_API_URL || '').trim();
   if (!apiUrl || apiUrl.indexOf('TEMPEL_URL_WEB_APP') !== -1) {
     showScreen('view-login');
@@ -2771,9 +2792,47 @@ function confirmDeleteStudent() {
     .deleteStudent(APP_STATE.sessionToken, idMurid);
 }
 
-// ==================== PENGATURAN UNIVERSAL PURE LOGO ====================
+// ==================== PENGATURAN UNIVERSAL PURE LOGO + AUTO FAVICON TAB BROWSER ====================
 
-function applyLogoConfigToUI() {
+function updateBrowserFaviconAndTitle(schoolName, logoDataUrl) {
+  document.title = schoolName || 'Sistem Sinkronisasi Data Murid';
+
+  // Bersihkan tag favicon dinamis lama agar browser langsung me-refresh ikon tab
+  document.querySelectorAll('link[data-dynamic-favicon="true"]').forEach(function(el) {
+    if (el.parentNode) el.parentNode.removeChild(el);
+  });
+
+  if (logoDataUrl) {
+    var mimeType = logoDataUrl.indexOf('image/jpeg') !== -1 ? 'image/jpeg' : 'image/png';
+
+    // Hapus favicon statis jika sebelumnya ada agar tidak bentrok
+    document.querySelectorAll("link[rel~='icon'], link[rel='shortcut icon'], link[rel='apple-touch-icon']").forEach(function(el) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+
+    var iconLink = document.createElement('link');
+    iconLink.rel = 'icon';
+    iconLink.type = mimeType;
+    iconLink.href = logoDataUrl;
+    iconLink.setAttribute('data-dynamic-favicon', 'true');
+    document.head.appendChild(iconLink);
+
+    var shortcutLink = document.createElement('link');
+    shortcutLink.rel = 'shortcut icon';
+    shortcutLink.type = mimeType;
+    shortcutLink.href = logoDataUrl;
+    shortcutLink.setAttribute('data-dynamic-favicon', 'true');
+    document.head.appendChild(shortcutLink);
+
+    var appleLink = document.createElement('link');
+    appleLink.rel = 'apple-touch-icon';
+    appleLink.href = logoDataUrl;
+    appleLink.setAttribute('data-dynamic-favicon', 'true');
+    document.head.appendChild(appleLink);
+  }
+}
+
+function applyLogoConfigToUI(skipCacheWrite) {
   var cfg = APP_STATE.config.logoConfig || {};
   var name = cfg.schoolName || 'Sistem Sinkronisasi Data Murid';
   var sizeClass = 'logo-' + (cfg.size || 'medium');
@@ -2802,6 +2861,11 @@ function applyLogoConfigToUI() {
       imgEl.classList.add('hidden');
     }
   });
+
+  updateBrowserFaviconAndTitle(name, cfg.dataUrl || '');
+  if (!skipCacheWrite) {
+    saveCachedLogoConfig(cfg);
+  }
 }
 
 function openLogoSettingsModal() {
@@ -2848,7 +2912,7 @@ function handleLogoUpload(event) {
 
       APP_STATE.tempLogoDataUrl = dataUrl;
       updateLogoPreviewBox();
-      showToast('Logo berhasil dimuat (Pure Logo tanpa bingkai).', 'info');
+      showToast('Logo berhasil dimuat (otomatis menjadi ikon tab browser saat disimpan).', 'info');
     };
     img.src = e.target.result;
   };
@@ -2895,7 +2959,7 @@ function saveLogoSettings() {
   };
 
   var reqId = beginRequest();
-  showLoader('Menyimpan Tampilan...', 'Memperbarui logo dan identitas sekolah.');
+  showLoader('Menyimpan Tampilan...', 'Memperbarui logo, identitas sekolah & ikon tab browser.');
   google.script.run
     .withSuccessHandler(function(res) {
       if (isRequestStale(reqId)) return;
@@ -2905,7 +2969,7 @@ function saveLogoSettings() {
         APP_STATE.config.logoConfig = res.logoConfig;
         applyLogoConfigToUI();
         closeModal('modal-logo-settings');
-        showToast(res.message, 'success');
+        showToast(res.message + ' Ikon & judul tab browser otomatis diperbarui.', 'success');
       } else {
         showToast((res && res.message) ? res.message : 'Gagal menyimpan logo.', 'error');
       }
